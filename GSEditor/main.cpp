@@ -18,8 +18,15 @@
 #include "../GSCore/input.c"
 #include "../GSCore/collision.c"
 #include "../GSCore/render.c"
-#include "../GSCore/audio.c"
-#include "../GSCore/tilemap.c"
+
+//#include "../GSCore/tilemap.c"    // NUEVO: engine_init y render la necesitan
+#include "../GSCore/scene.c"      // NUEVO: el proyecto nuevo guarda su escena con scene_save
+
+// ---- File manager ----
+#define GS_USE_SDL                // storage.h usa SDL_GetPrefPath y SDL_RWops
+#include "storage.h"
+#include "project.h"
+#include "files.h"
 
 static Engine engine;   // static: vive fuera de la pila (es grande)
 
@@ -44,16 +51,28 @@ int main(int, char**) {
     ImGui_ImplSDL2_InitForOpenGL(w, gl);
     ImGui_ImplOpenGL3_Init("#version 100");
 
+    // NUEVO: carpeta de proyectos (una sola vez, despues de SDL_Init)
+    storage_iniciar();
+    archivos_iniciar(g_storage_base.c_str());
+
     engine_init(&engine);
+    
+    
+    
+    //object
     object_create(&engine, "Jugador", OBJ_TYPE_SPRITE, 120, 80, 1);
     object_create(&engine, "Punto", OBJ_TYPE_EMPTY, 40, 40, 0);
     object_create(&engine, "camera", OBJ_TYPE_EMPTY,40,50,0);
 
-    bool run = true;
+    bool run = true; //bucle-loop
+    
     int contador = 0;
-    static int sel = 1;   // id del objeto elegido (vive fuera del bucle)
+    static int sel = 1;   // id del objeto elegido 
+    
+    
+    float color[3];
 
-    // ---- NUEVO (paso 5): pantalla del juego 240x160 dentro del editor ----
+    // 240x160 tqmaño de pantalla
     static Color fb[SCREEN_WIDTH * SCREEN_HEIGHT];                 // lo que dibuja el motor (BGR555)
     static unsigned char rgba[SCREEN_WIDTH * SCREEN_HEIGHT * 4];   // lo que entiende OpenGL
     GLuint tex = 0;
@@ -102,10 +121,9 @@ int main(int, char**) {
                      ImVec2(SCREEN_WIDTH * escala, SCREEN_HEIGHT * escala));
         ImGui::End();
         
-        // --- files ---
-        ImGui::Begin("files");
-        ImGui::Text("texto");
-        ImGui::End();
+        // --- Archivos y proyectos (NUEVO: reemplaza al panel "files" de prueba) ---
+        panel_archivos();
+        panel_nuevo_proyecto();
 
         // ---- Jerarquia (paso 4) ----
         ImGui::Begin("Jerarquia");
@@ -119,17 +137,38 @@ int main(int, char**) {
         ImGui::End();
 
         // ---- Propiedades (reemplaza al viejo "propietie") ----
-        ImGui::Begin("Propiedades");
+        ImGui::Begin("Propeties");
         Object* obj = object_find(&engine, sel);
         if (obj) {
             ImGui::Text("%s  (id %d)", obj->name, obj->id);
-            if (ImGui::CollapsingHeader("Transformacion", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
                 ImGui::DragInt("x", &obj->x);
                 ImGui::DragInt("y", &obj->y);
+            }
+
+            //ImGui::Text("%p", obj->type);
+            //sprite es 0x1
+            //empty es 0x0
+            // (CAMBIO: esto ahora esta dentro de "if (obj)". Antes, si no habia objeto
+            //  elegido, obj era NULL y obj->type cerraba la app.)
+            if(obj->type ){ 
+                ImGui::Text("sprite");
+                if(ImGui::CollapsingHeader("component")){
+                    ImGui::Text("color");
+                    
+                    ImGui::ColorEdit3("Color", color);   // float color[3]
+                }
+            }else{
+                ImGui::Text("empty");
+                    if(ImGui::CollapsingHeader("component")){
+                    ImGui::Text("obj");
+                    
+                }
             }
         } else {
             ImGui::TextDisabled("Elige un objeto en la Jerarquia");
         }
+        
         ImGui::End();
 
         // ---- Consola ----
@@ -154,6 +193,8 @@ int main(int, char**) {
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();
     SDL_GL_DeleteContext(gl);
+    
+    
     SDL_DestroyWindow(w);
     SDL_Quit();
     return 0;
